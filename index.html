@@ -453,6 +453,7 @@ footer{background:var(--dark);padding:56px 48px 36px;border-top:1px solid var(--
   </a>
   <ul class="nav-links">
     <li><a href="#tours" data-en="Tours" data-es="Tours">Tours</a></li>
+    <li><a href="/owner-rides/" data-en="Owner Rides" data-es="Dueños">Owner Rides</a></li>
     <li><a href="#why" data-en="Why Us" data-es="Por qué">Why Us</a></li>
     <li><a href="#gallery" data-en="Gallery" data-es="Galería">Gallery</a></li>
     <li><a href="#faq">FAQ</a></li>
@@ -658,6 +659,37 @@ footer{background:var(--dark);padding:56px 48px 36px;border-top:1px solid var(--
       </div>
     </div>
 </div>
+</section>
+
+<!-- OWNER RIDES (bring your own side-by-side) -->
+<style>
+.or-home{background:var(--dark);padding:96px 48px;border-top:1px solid var(--gray);}
+.or-home-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:56px;align-items:center;}
+.or-home h2{margin-bottom:22px;}
+.or-home-new{display:inline-block;background:var(--yellow);color:#000;font-size:0.68rem;font-weight:700;letter-spacing:2px;padding:4px 12px;text-transform:uppercase;margin-bottom:18px;}
+.or-home p{font-size:1rem;line-height:1.8;color:var(--lgray);max-width:560px;margin-bottom:26px;}
+.or-home-chips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:34px;}
+.or-home-chips span{border:1px solid rgba(244,241,235,.18);padding:8px 14px;font-size:0.78rem;letter-spacing:1px;color:var(--white);}
+.or-home-img{aspect-ratio:4/3;background:#1a0a00 url('https://i.imgur.com/T0KwCru.jpeg') center/cover no-repeat;border-right:3px solid var(--yellow);}
+@media(max-width:768px){.or-home{padding:72px 20px;}.or-home-grid{grid-template-columns:1fr;gap:32px;}.or-home-img{order:-1;}}
+</style>
+<section class="or-home" id="owner-rides">
+  <div class="or-home-grid reveal">
+    <div>
+      <span class="or-home-new" data-en="New · Owner Rides" data-es="Nuevo · Salidas para Dueños">New · Owner Rides</span>
+      <div class="eyebrow" data-en="Already Own a Side-by-Side?" data-es="¿Ya Tienes Side by Side?">Already Own a Side-by-Side?</div>
+      <h2 data-en="BRING YOURS.<br>WE BRING THE BACKUP." data-es="TRAE EL TUYO.<br>NOSOTROS EL RESPALDO.">BRING YOURS.<br>WE BRING THE BACKUP.</h2>
+      <p data-en="Guided outings for owners: ride our Baja routes in your own machine with a lead guide, a sweep, a chase truck with recovery gear, and group radio. Private on your date, or join a group ride." data-es="Salidas guiadas para dueños: recorre nuestras rutas de Baja en tu propia máquina con guía al frente, cierre, chase truck con equipo de rescate y radio de grupo. Privada en tu fecha o únete a una salida grupal.">Guided outings for owners: ride our Baja routes in your own machine with a lead guide, a sweep, a chase truck with recovery gear, and group radio. Private on your date, or join a group ride.</p>
+      <div class="or-home-chips">
+        <span data-en="🧭 Lead guide + sweep" data-es="🧭 Guía + cierre">🧭 Lead guide + sweep</span>
+        <span data-en="🛻 Chase truck" data-es="🛻 Chase truck">🛻 Chase truck</span>
+        <span data-en="📻 Group radio" data-es="📻 Radio de grupo">📻 Group radio</span>
+        <span data-en="🏁 Any make" data-es="🏁 Cualquier marca">🏁 Any make</span>
+      </div>
+      <a href="/owner-rides/" class="btn-primary" data-en="See Owner Rides →" data-es="Ver Salidas para Dueños →">See Owner Rides →</a>
+    </div>
+    <div class="or-home-img" role="img" aria-label="Side-by-side owners riding a guided off-road route in Baja California Sur"></div>
+  </div>
 </section>
 
 <section class="why-section" id="why">
@@ -911,6 +943,7 @@ footer{background:var(--dark);padding:56px 48px 36px;border-top:1px solid var(--
         <li><a href="/tours/cabo-pulmo-expedition.html" data-en="Cabo Pulmo Expedition" data-es="Expedición Cabo Pulmo">Cabo Pulmo Expedition</a></li>
         <li><a href="/tours/challenger-10h.html" data-en="Challenger 10H" data-es="Challenger 10H">Challenger 10H</a></li>
         <li><a href="/tours/extreme-16h.html" data-en="Extreme 16H" data-es="Extreme 16H">Extreme 16H</a></li>
+        <li><a href="/owner-rides/" data-en="Owner Rides" data-es="Salidas para Dueños">Owner Rides</a></li>
         <li><a href="#book" data-en="Private Groups" data-es="Grupos Privados">Private Groups</a></li>
       </ul>
     </div>
