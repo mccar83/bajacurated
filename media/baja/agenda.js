@@ -1,6 +1,8 @@
 (() => {
   const root = document.getElementById('eventos');
   if (!root) return;
+  const fold = root.querySelector('details');
+  const body = root.querySelector('.agenda-body');
   const grid = root.querySelector('.agenda-grid'),
     intro = root.querySelector('.agenda-intro');
   const more = root.querySelector('.agenda-more'),
@@ -157,6 +159,8 @@
     return item;
   }
   function render() {
+    if (!fold.open) return;
+    body.classList.toggle('agenda-empty', !rows.length);
     let list = rows.slice();
     const selected = list.findIndex((item) => item.id === pinned);
     if (selected > 0) list.unshift(list.splice(selected, 1)[0]);
@@ -183,8 +187,8 @@
               'Ask our team about available dates.',
             )
           : tr(
-              '¿Quieres salir con el siguiente grupo? Pide las fechas por WhatsApp.',
-              'Want to join the next group? Ask for dates on WhatsApp.',
+              'Aún no hay fechas confirmadas.',
+              'No dates have been confirmed yet.',
             );
       grid.append(
         action(tr('Preguntar por WhatsApp', 'Ask on WhatsApp'), message()),
@@ -208,7 +212,10 @@
     for (const row of expanded ? list : list.slice(0, 3))
       grid.append(card(row));
   }
+  let fetching = false;
   async function refresh() {
+    if (fetching) return;
+    fetching = true;
     try {
       const res = await fetch('/api/rutas', {
         cache: 'no-store',
@@ -222,7 +229,17 @@
       state = 'error';
       rows = [];
     }
+    fetching = false;
     render();
+    if (
+      fold.open &&
+      rows.length &&
+      location.hash === '#eventos' &&
+      root.getBoundingClientRect().top > 100 &&
+      root.getBoundingClientRect().top < innerHeight
+    ) {
+      root.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
   }
   more.addEventListener('click', () => {
     expanded = !expanded;
@@ -232,9 +249,25 @@
   });
   document.getElementById('hero')?.addEventListener('languagechange', render);
   document.addEventListener('ownerlang', render);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && Date.now() - loaded > 30000) refresh();
+  function openFromLink() {
+    fold.open = true;
+  }
+  document.querySelectorAll('a[href="#eventos"]').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) openFromLink();
+    }),
+  );
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#eventos') openFromLink();
+    else fold.open = false;
   });
-  render();
-  refresh();
+  fold.addEventListener('toggle', () => {
+    if (!fold.open) return;
+    render();
+    if (Date.now() - loaded > 30000) refresh();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (fold.open && !document.hidden && Date.now() - loaded > 30000) refresh();
+  });
+  if (location.hash === '#eventos') openFromLink();
 })();

@@ -47,7 +47,7 @@ const defaults = [
   spots: null,
   price: null,
   currency: 'MXN',
-  published: true,
+  published: false,
 }));
 
 function response(body, status = 200) {

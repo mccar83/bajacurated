@@ -1,39 +1,68 @@
 #eventos {
-  scroll-margin-top: 68px;
-  background: #11110f;
+  scroll-margin-top: 70px;
+  background: #10100f;
   color: var(--ivory);
-  padding: clamp(42px, 5.1vw, 96px) var(--edge);
-  border-block: 1px solid #ffffff1c;
+  padding: 0 var(--edge);
+  border-top: 1px solid #ffffff16;
 }
-#eventos [hidden] {
+#eventos [hidden],
+#eventos summary::-webkit-details-marker {
   display: none !important;
 }
-.agenda-head {
+#eventos summary {
   display: flex;
-  gap: 20px;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  margin: 0 0 clamp(22px, 2.3vw, 42px);
-}
-#eventos h2 {
-  margin: 12px 0 0;
-  color: var(--ivory);
+  list-style: none;
+  cursor: pointer;
+  min-height: 58px;
+  color: #bdbcb6;
   font:
-    400 clamp(49px, 5.35vw, 109px)/0.96 BC,
-    Impact,
+    700 clamp(11px, 0.86vw, 14px)/1.4 SG,
+    Arial,
     sans-serif;
-  letter-spacing: 0.01em;
-  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+#eventos summary:hover,
+#eventos details[open] summary {
+  color: var(--gold);
+}
+#eventos details[open] summary svg {
+  transform: rotate(45deg);
+}
+#eventos summary:focus-visible {
+  outline-offset: -3px;
+}
+#eventos .agenda-body {
+  padding: 0 0 30px;
 }
 #eventos .agenda-intro {
   font:
-    400 clamp(15px, 1.12vw, 20px)/1.55 Barlow,
+    400 clamp(15px, 1.06vw, 19px)/1.55 Barlow,
     Arial,
     sans-serif;
   color: #d1d0c8;
-  max-width: 36ch;
-  margin: 0 0 5px;
-  text-wrap: pretty;
+  margin: 0 0 18px;
+}
+#eventos .agenda-body.agenda-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+  padding-bottom: 16px;
+}
+#eventos .agenda-empty .agenda-intro {
+  margin: 0;
+}
+#eventos .agenda-empty .agenda-grid {
+  display: block;
+}
+#eventos .agenda-empty .agenda-link {
+  padding: 0;
+  min-height: 44px;
+  border: 0;
 }
 .agenda-grid {
   display: grid;
@@ -207,20 +236,6 @@
 @media (max-width: 920px) {
   .agenda-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 760px) {
-  .agenda-head {
-    align-items: start;
-    flex-direction: column;
-    gap: 12px;
-  }
-  #eventos .agenda-intro {
-    max-width: 48ch;
-    margin: 0;
-  }
-  #eventos h2 {
-    font-size: clamp(42px, 10.6vw, 64px);
   }
 }
 @media (max-width: 620px) {
