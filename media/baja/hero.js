@@ -1,43 +1,4 @@
 (() => {
-  const nav = document.getElementById('bcNav'),
-    menu = document.getElementById('navBurger');
-  function menuOpen(open) {
-    nav.classList.toggle('nav-open', open);
-    menu.classList.toggle('open', open);
-    menu.setAttribute('aria-expanded', String(open));
-  }
-  menu.onclick = () => menuOpen(!nav.classList.contains('nav-open'));
-  nav
-    .querySelectorAll('a, .lang-btn')
-    .forEach((a) => a.addEventListener('click', () => menuOpen(false)));
-  addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && nav.classList.contains('nav-open')) {
-      menuOpen(false);
-      menu.focus();
-    }
-  });
-  document.addEventListener('pointerdown', (e) => {
-    if (!nav.contains(e.target)) menuOpen(false);
-  });
-  nav.addEventListener('focusout', (e) => {
-    if (e.relatedTarget && !nav.contains(e.relatedTarget)) menuOpen(false);
-  });
-  function scrollNav() {
-    nav.classList.toggle('solid', window.scrollY > 40);
-    if (window.scrollY > 48 && nav.classList.contains('photo-only')) {
-      document
-        .getElementById('hero')
-        .dispatchEvent(new Event('restorecaption'));
-    }
-  }
-  scrollNav();
-  addEventListener('scroll', scrollNav, { passive: true });
-  matchMedia('(max-width:1180px)').addEventListener('change', () =>
-    menuOpen(false),
-  );
-})();
-
-(() => {
   const $ = (id) => document.getElementById(id);
   const app = $('hero'),
     canvas = $('world'),
@@ -128,7 +89,7 @@
     moveY = 0,
     aimX = 0,
     aimY = 0;
-  const LENGTH = [5.5, 5.5, 6.5],
+  const LENGTH = [5.5, 5.5, 10.6],
     fade = 0.92;
   function size() {
     let w = app.clientWidth,
@@ -249,6 +210,162 @@
     flare(c, 0.462, 0.481, 0.021, 1.3, '255,231,189', 0.32);
     c.restore();
   }
+  // The coast scene has matching golden-hour and night exposures.
+  // Keep them locked to the same camera as dusk falls. Gradually uncover
+  // the three light groups against a dim copy of the original bodywork.
+  const night = new Image();
+  night.decoding = 'async';
+  night.fetchPriority = location.search.includes('luces=on') ? 'high' : 'low';
+  night.src = '/media/baja/noche.webp';
+  const lightButton = $('lights');
+  let nightReady = false,
+    phase = 0,
+    lit = false,
+    manualUntil = 0;
+  function lightLabel() {
+    const en = document.documentElement.lang === 'en';
+    const label = lit
+      ? en
+        ? 'Turn lights off'
+        : 'Apagar luces'
+      : en
+        ? 'Turn lights on'
+        : 'Encender luces';
+    lightButton.title = label;
+    lightButton.setAttribute('aria-label', label);
+    lightButton.setAttribute('aria-pressed', String(lit));
+    lightButton.querySelector('span').textContent = lit
+      ? en
+        ? 'Day'
+        : 'Día'
+      : en
+        ? 'Lights'
+        : 'Luces';
+  }
+  function switchLight(on) {
+    lit = nightReady && on;
+    if (reduce) phase = lit ? 1 : 0;
+    lightLabel();
+  }
+  function manualLight(on) {
+    if (!nightReady || !started || !pics[2].naturalWidth) return;
+    if (cur !== 2) select(2);
+    manualUntil = t + 10.4;
+    switchLight(on);
+    last = 0;
+    paint();
+    wake();
+  }
+  lightButton.addEventListener('click', () => manualLight(!lit));
+  function enableNight() {
+    if (!started || !nightReady || !pics[2].naturalWidth) return;
+    lightButton.hidden = false;
+    if (new URLSearchParams(location.search).get('luces') === 'on')
+      manualLight(true);
+    else if (cur === 2 && t > 2 && t < 6.5 && !manualUntil && playing)
+      switchLight(true);
+  }
+  night
+    .decode()
+    .then(() => {
+      nightReady = true;
+      enableNight();
+    })
+    .catch(() => {});
+  const banks = [
+    { x: 0.537, y: 0.48, rx: 0.148, ry: 0.065, start: 0.48, end: 0.59 },
+    { x: 0.511, y: 0.525, rx: 0.11, ry: 0.046, start: 0.63, end: 0.74 },
+    { x: 0.622, y: 0.38, rx: 0.147, ry: 0.047, start: 0.78, end: 0.9 },
+  ];
+  const masks = banks.map((b) => {
+    const m = document.createElement('canvas'),
+      q = m.getContext('2d');
+    m.width = 600;
+    m.height = 204;
+    const { x, y, rx, ry } = b;
+    return { m, q, x, y, rx, ry, ready: false };
+  });
+  function afterDark(c, s, p) {
+    if (p <= 0 || !nightReady) return;
+    const dusk = ease(p / 0.52),
+      warm = ease((p - 0.62) / 0.24);
+    c.save();
+    c.globalAlpha = dusk;
+    c.drawImage(night, 0, 0, 1, 1);
+    c.globalAlpha = (1 - warm) * dusk * 0.53;
+    c.fillStyle = '#07162c';
+    c.fillRect(0, 0, 1, 1);
+    for (let idx = 0; idx < banks.length; idx++) {
+      const b = banks[idx],
+        o = masks[idx],
+        power = ease((p - b.start) / (b.end - b.start));
+      const { m, q, x, y, rx, ry } = o;
+      if (power < 1) {
+        if (!o.ready) {
+          const d = pics[2],
+            w = d.naturalWidth,
+            h = d.naturalHeight;
+          q.drawImage(
+            d,
+            (x - rx) * w,
+            (y - ry) * h,
+            rx * w * 2,
+            ry * h * 2,
+            0,
+            0,
+            m.width,
+            m.height,
+          );
+          q.fillStyle = 'rgba(1,11,27,.82)';
+          q.fillRect(0, 0, m.width, m.height);
+          q.globalCompositeOperation = 'destination-in';
+          q.scale(m.width, m.height);
+          q.fillStyle = strip(
+            q.createRadialGradient(0.5, 0.5, 0, 0.5, 0.5, 0.5),
+            [
+              [0, '#fff'],
+              [0.68, '#fff'],
+              [1, '#fff0'],
+            ],
+          );
+          q.fillRect(0, 0, 1, 1);
+          o.ready = true;
+        }
+        c.globalAlpha = dusk * (1 - power);
+        c.drawImage(m, x - rx, y - ry, 2 * rx, 2 * ry);
+      }
+    }
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'screen';
+    const glow = (x, y, start, clr, r) => {
+      const level = ease((p - start) / 0.11);
+      if (!level) return;
+      const pulse = Math.sin(level * Math.PI);
+      flare(c, x, y, r, 1.31, clr, level * (0.27 + 0.64 * pulse));
+      flare(c, x, y, r * 2.75, 0.045, clr, level * (0.16 + 0.33 * pulse));
+    };
+    glow(0.461, 0.478, 0.48, '199,226,255', 0.06);
+    glow(0.622, 0.481, 0.48, '213,231,255', 0.07);
+    for (const x of [0.464, 0.494, 0.523, 0.555])
+      glow(x, 0.525, 0.63, '255,156,43', 0.028);
+    for (let k = 0; k < 6; k++)
+      glow(0.545 + 0.031 * k, 0.384 - 0.0018 * k, 0.78, '191,220,255', 0.039);
+    // Very soft starlight above the horizon.
+    for (let i = 0; i < 85; i++) {
+      const [a, b, d, e] = dots[i];
+      const strength = 0.5 + 0.5 * Math.sin(1.4 * s + e * tau);
+      c.fillStyle = '#d6ebff';
+      c.globalAlpha = dusk * strength * 0.76;
+      c.fillRect(
+        0.16 + a * 0.82,
+        0.023 + b * 0.277,
+        0.00042 + 0.0008 * d,
+        0.00068 + 0.0011 * d,
+      );
+    }
+    c.restore();
+  }
+
   function scene(c, id, s, film = false) {
     const img = pics[id],
       aspect = img.naturalWidth / img.naturalHeight,
@@ -305,7 +422,10 @@
     c.translate(x, y);
     c.scale(w, h);
     if (id === 0) dirtFX(c, s);
-    if (id === 2) coastFX(c, s);
+    if (id === 2) {
+      coastFX(c, s);
+      afterDark(c, s, phase);
+    }
     c.restore();
     if (id === 0) {
       coat(c, 0, 0, 0, H, [
@@ -346,7 +466,7 @@
         W * 0.4,
         0.74,
         '255,177,87',
-        0.24,
+        0.24 * (1 - ease(phase / 0.5)),
       );
       c.globalCompositeOperation = 'source-over';
     }
@@ -486,7 +606,7 @@
           y,
           12.5,
           -Math.PI * 0.5,
-          -Math.PI * 0.5 + tau * clamp(t / LENGTH[cur]),
+          -Math.PI * 0.5 + tau * clamp(t / (manualUntil || LENGTH[cur])),
         );
         c.strokeStyle = '#ffc400';
         c.lineWidth = 2.8;
@@ -502,6 +622,7 @@
     if (!clean) trace();
   }
   function controls() {
+    lightLabel();
     app.classList.toggle('stop', !playing);
     app.classList.toggle('clean', clean);
     $('bcNav').classList.toggle('photo-only', clean && window.scrollY <= 48);
@@ -537,6 +658,9 @@
       (reduce && manual) || (!playing && manual)
         ? null
         : { id: cur, time: t, p: 0, dur: manual ? 0.5 : fade };
+    manualUntil = 0;
+    if (i === 2) phase = 0;
+    lit = false;
     cur = i;
     t = 0;
     controls();
@@ -556,14 +680,17 @@
       moveX = mix(moveX, aimX, 0.085);
       moveY = mix(moveY, aimY, 0.085);
       t += dt;
-      if (t >= LENGTH[cur]) select((cur + 1) % 3, false);
+      if (cur === 2 && !manualUntil && !lit && t >= 2.05 && nightReady)
+        switchLight(true);
+      if (t >= (manualUntil || LENGTH[cur])) select((cur + 1) % 3, false);
     }
+    if (cur === 2) phase = clamp(phase + (lit ? dt / 2.55 : -dt / 1.65));
     if (blend) {
       blend.p += dt;
       if (blend.p >= blend.dur) blend = null;
     }
     paint();
-    if (playing || blend) wake();
+    if (playing || blend || (cur === 2 && phase !== (lit ? 1 : 0))) wake();
   }
   function wake() {
     if (!frame && started && inView && !document.hidden)
@@ -666,6 +793,7 @@
     size();
     controls();
     app.classList.add('ready');
+    enableNight();
     wake();
   });
 })();
