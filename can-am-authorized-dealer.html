@@ -337,7 +337,6 @@ footer{background:var(--dark);padding:56px 48px 36px;border-top:1px solid var(--
     <li><a href="/#why" data-en="Why Us" data-es="Por qué nosotros">Why Us</a></li>
     <li><a href="/#gallery" data-en="Gallery" data-es="Galería">Gallery</a></li>
     <li><a href="/#faq">FAQ</a></li>
-    <li><a href="/#partners" data-en="Partners" data-es="Socios">Partners</a></li>
     <li class="lang-wrap">
       <button class="lang-btn active" onclick="setLang('en',event)">EN</button>
       <button class="lang-btn" onclick="setLang('es',event)">ES</button>
@@ -595,7 +594,7 @@ document.querySelectorAll('.reveal').forEach(el=>{el.classList.add('hidden');obs
 // Paso 3: Reemplaza YOUR_FORM_ID aquí abajo con tu ID
 const FORMSPREE_ID = 'mjgjbool';
 
-document.getElementById('form-submit-btn').addEventListener('click', async function(e){
+document.getElementById('form-submit-btn')?.addEventListener('click', async function(e){
   e.preventDefault();
   const btn = this;
   const form = btn.closest('.booking-form');
