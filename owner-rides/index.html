@@ -321,6 +321,8 @@ footer{background:var(--dark);padding:56px 48px 36px;border-top:1px solid var(--
 <link rel="stylesheet" href="/media/baja/hero.css?v=2">
 <link rel="stylesheet" href="/media/baja/owners.css?v=2">
 <script defer src="/media/baja/owner-ui.js?v=2"></script>
+<link rel="stylesheet" href="/media/baja/agenda.css?v=1">
+<script defer src="/media/baja/agenda.js?v=1"></script>
 </head>
 <body class="owner-page">
 
@@ -330,6 +332,7 @@ footer{background:var(--dark);padding:56px 48px 36px;border-top:1px solid var(--
     <img src="https://i.imgur.com/GlHNHM9.png" alt="Can-Am BRP official logo — authorized dealer Los Cabos, Baja California Sur">
   </a>
   <ul id="bcLinks" class="nav-links">
+    <li><a href="#eventos" data-en="Events" data-es="Eventos">Events</a></li>
  <li><a href="#ride-routes" data-en="Routes" data-es="Rutas">Routes</a></li>
  <li><a href="#bring" data-en="Requirements" data-es="Requisitos">Requirements</a></li>
  <li><a href="#ride-faq">FAQ</a></li>
@@ -353,6 +356,19 @@ footer{background:var(--dark);padding:56px 48px 36px;border-top:1px solid var(--
 <div class="ride-info"><span data-en="Quote per vehicle · Lead guide, sweep, radio and chase truck" data-es="Cotización por vehículo · Guía, cierre, radio y camioneta de apoyo">Quote per vehicle · Lead guide, sweep, radio and chase truck</span></div>
 </div>
 </section>
+<section id="eventos" aria-labelledby="agenda-title">
+  <div class="agenda-head">
+    <div>
+      <div class="ride-tag"><i class="stripes" aria-hidden="true"></i>Los Cabos · Baja California Sur</div>
+      <h2 id="agenda-title" data-es="Próximas rutas" data-en="Upcoming events">Upcoming events</h2>
+    </div>
+    <p class="agenda-intro" aria-live="polite"></p>
+  </div>
+  <div id="agenda-list" class="agenda-grid"></div>
+  <div class="agenda-pages" hidden><button type="button" class="agenda-more" aria-expanded="false" aria-controls="agenda-list"></button></div>
+  <noscript><a class="agenda-link" href="https://wa.me/525529007905">WhatsApp ↗</a></noscript>
+</section>
+
 <!-- DESCRIPTION -->
 <section class="tour-detail-section">
   <div>

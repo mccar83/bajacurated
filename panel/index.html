@@ -265,6 +265,7 @@ body.readonly .btn-add-bl, body.readonly .btn-edit-vehicle, body.readonly .btn-l
 body.readonly .nav-item[onclick*="'tours'"], body.readonly .nav-item[onclick*="'galeria'"],
 body.readonly .nav-item[onclick*="'concierges'"], body.readonly .nav-item[onclick*="/cms/"] { display: none !important; }
 </style>
+<link rel="stylesheet" href="/media/baja/event-admin.css?v=1">
 </head>
 <body>
 
@@ -293,6 +294,7 @@ body.readonly .nav-item[onclick*="'concierges'"], body.readonly .nav-item[onclic
     <nav class="s-nav">
       <div class="nav-item active" onclick="showView('calendar')"><span class="ni">📅</span> Calendario</div>
       <div class="nav-item" onclick="showView('bookings')"><span class="ni">📋</span> Reservaciones <span class="nav-badge" id="pending-badge" style="display:none"></span></div>
+      <button type="button" class="nav-item event-nav" onclick="showView('events')"><span class="ni" aria-hidden="true">🏁</span> Eventos y rutas</button>
       <div class="nav-item" onclick="showView('tours')"><span class="ni">🗺️</span> Tours</div>
       <div class="nav-item" onclick="showView('galeria')"><span class="ni">🖼️</span> Galería</div>
       <div class="nav-item" onclick="showView('vehicles')"><span class="ni">🚙</span> Vehículos</div>
@@ -316,6 +318,7 @@ body.readonly .nav-item[onclick*="'concierges'"], body.readonly .nav-item[onclic
       </div>
     </div>
 
+    <div id="view-events" style="display:none"></div>
     <!-- CALENDAR -->
     <div id="view-calendar">
       <div class="cal-panel">
@@ -716,6 +719,9 @@ async function logout() {
   await sb.auth.signOut();
 }
 function showLogin() {
+  if(window.bcEvents)window.bcEvents.reset();
+  if(S.view==='events')showView('calendar');
+  S.role=null;
   $('login-screen').style.display = 'flex';
   $('app').classList.remove('visible');
 }
@@ -743,6 +749,7 @@ async function boot() {
   renderCalendar();
   updateStats();
   refreshPendingBadge();
+  if(S.role==='admin'&&(location.hash==='#rutas'||new URLSearchParams(location.search).get('tab')==='rutas')&&S.view!=='events')showView('events');
   if (!window._pendTimer) window._pendTimer = setInterval(refreshPendingBadge, 60000);
 }
 
@@ -1384,9 +1391,18 @@ async function removeBlackout(id, dateStr) {
 
 // ── VIEWS ─────────────────────────────────────────
 function showView(name) {
+  if(name==='events'&&S.role!=='admin')return;
+  document.body.classList.toggle('show-events',name==='events');
+  $('view-events').style.display=name==='events'?'block':'none';
+  if(name==='events')window.bcEvents.open();
+  const viewURL = new URL(location.href);
+  if (viewURL.hash==='#rutas') viewURL.hash='';
+  if (name==='events')viewURL.searchParams.set('tab','rutas');
+  else if(viewURL.searchParams.get('tab')==='rutas')viewURL.searchParams.delete('tab');
+  if(viewURL.href!==location.href)history.replaceState(null,'',viewURL);
   S.view = name;
   document.querySelectorAll('.nav-item').forEach(el=>el.classList.remove('active'));
-  const ni = ['calendar','bookings','tours','galeria','vehicles','concierges'].indexOf(name);
+  const ni = ['calendar','bookings','events','tours','galeria','vehicles','concierges'].indexOf(name);
   if (ni>=0) document.querySelectorAll('.nav-item')[ni].classList.add('active');
   $('view-calendar').style.display = name==='calendar'?'flex':'none';
   $('view-bookings').style.display = name==='bookings'?'block':'none';
@@ -1394,7 +1410,7 @@ function showView(name) {
   $('view-galeria').style.display = name==='galeria'?'block':'none';
   $('view-vehicles').style.display = name==='vehicles'?'block':'none';
   $('view-concierges').style.display = name==='concierges'?'block':'none';
-  const titles = {calendar:'Calendario', bookings:'Reservaciones', tours:'Tours', galeria:'Galería', vehicles:'Vehículos', concierges:'Concierges'};
+  const titles = {events:'Eventos y rutas', calendar:'Calendario', bookings:'Reservaciones', tours:'Tours', galeria:'Galería', vehicles:'Vehículos', concierges:'Concierges'};
   $('view-title').textContent = titles[name]||name;
   if (name==='bookings') loadAllBookings();
   if (name==='tours') renderToursView();
@@ -1821,7 +1837,8 @@ document.addEventListener('keydown', e => {
   }
 });
 
-init();
 </script>
+<script src="/media/baja/event-admin.js?v=1"></script>
+<script>init();</script>
 </body>
 </html>

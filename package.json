@@ -7,7 +7,8 @@
     "dev": "node build.js --watch"
   },
   "dependencies": {
-    "marked": "^12.0.0",
-    "gray-matter": "^4.0.3"
+    "@netlify/blobs": "11.1.13",
+    "gray-matter": "^4.0.3",
+    "marked": "^12.0.0"
   }
 }
