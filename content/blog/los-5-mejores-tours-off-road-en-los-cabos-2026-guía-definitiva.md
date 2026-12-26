@@ -91,7 +91,6 @@ Nuestras expediciones están diseñadas para el viajero que entiende que **el v
 * Guía experto certificado
 * Equipo de seguridad premium
 * Agua y snacks
-* Seguro completo de vehículo
 * Transporte desde/hacia tu hotel con cargo adicional
 
 **Precio:** Consultar (experiencia premium personalizada)
