@@ -52,7 +52,7 @@ A properly run private Can-Am tour in Los Cabos should include:
 - **Bilingual guide:** Someone who knows the terrain, speaks Spanish and English, and can navigate without relying on Google Maps (most of the best terrain isn't on Google Maps)
 - **Safety equipment:** Helmets, goggles, gloves, neck gaiter
 - **Water and snacks** for longer tours
-- **Hotel pickup and drop-off** from the San José del Cabo/Cabo San Lucas corridor
+- **Hotel pickup and drop-off** from the San José del Cabo/Cabo San Lucas corridor (often quoted separately; with Baja Curated it is an extra fee)
 
 What shouldn't be in a private tour: strangers sharing your vehicle. If an operator puts other guests in your Can-Am, it's a group tour with a different name.
 
