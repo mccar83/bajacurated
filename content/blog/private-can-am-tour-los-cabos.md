@@ -60,7 +60,7 @@ What shouldn't be in a private tour: strangers sharing your vehicle. If an opera
 
 Private Can-Am tours in Los Cabos are priced per vehicle, not per person — which changes the math significantly when you're traveling with someone.
 
-Short experiences (3H): from $1,025/vehicle
+Short experiences (3H): from $1,275/vehicle
 Half-day routes (6H): from $2,265/vehicle
 Full-day expeditions (8–10H): from $3,345/vehicle
 Extended routes (16H): from $5,395/vehicle
