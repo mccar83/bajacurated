@@ -15,7 +15,13 @@ create table if not exists bc_review_private.reviews (
   invited_at timestamptz,
   submitted_at timestamptz,
   rating smallint check (rating between 1 and 5),
+  guide_rating smallint check (guide_rating between 1 and 5),
+  vehicle_rating smallint check (vehicle_rating between 1 and 5),
+  route_rating smallint check (route_rating between 1 and 5),
+  value_rating smallint check (value_rating between 1 and 5),
+  recommendation smallint check (recommendation between 0 and 10),
   comment text check (char_length(comment) <= 2000),
+  private_comment text check (char_length(private_comment) <= 2000),
   display_name text check (char_length(display_name) <= 80),
   publication_consent boolean not null default false,
   published_at timestamptz,
@@ -90,14 +96,17 @@ language sql stable security definer set search_path = '' as $$
   select coalesce((select case when submitted_at is not null then 'submitted' when expires_at <= now() then 'expired' else 'ready' end
     from bc_review_private.reviews where token=p_token and p_token ~ '^[a-f0-9]{64}$'),'invalid');
 $$;
-create or replace function bc_review_private.submit(p_token text,p_rating integer,p_comment text,p_name text,p_consent boolean)
+create or replace function bc_review_private.submit(p_token text,p_rating integer,p_comment text,p_name text,p_consent boolean,p_guide integer,p_vehicle integer,p_route integer,p_value integer,p_recommendation integer,p_private_comment text)
 returns text language plpgsql security definer set search_path = '' as $$
 begin
   if p_token is null or p_token !~ '^[a-f0-9]{64}$' or p_rating is null or p_rating not between 1 and 5
-    or char_length(coalesce(p_comment,'')) > 2000 or char_length(coalesce(p_name,'')) > 80 or p_consent is null then
+    or (p_guide is not null and p_guide not between 1 and 5) or (p_vehicle is not null and p_vehicle not between 1 and 5)
+    or (p_route is not null and p_route not between 1 and 5) or (p_value is not null and p_value not between 1 and 5)
+    or (p_recommendation is not null and p_recommendation not between 0 and 10)
+    or char_length(coalesce(p_comment,'')) > 2000 or char_length(coalesce(p_private_comment,'')) > 2000 or char_length(coalesce(p_name,'')) > 80 or p_consent is null then
     return 'invalid';
   end if;
-  update bc_review_private.reviews set rating=p_rating,comment=trim(coalesce(p_comment,'')),
+  update bc_review_private.reviews set rating=p_rating,guide_rating=p_guide,vehicle_rating=p_vehicle,route_rating=p_route,value_rating=p_value,recommendation=p_recommendation,comment=trim(coalesce(p_comment,'')),private_comment=trim(coalesce(p_private_comment,'')),
     display_name=case when p_consent then nullif(trim(coalesce(p_name,'')),'') else null end,
     publication_consent=p_consent,submitted_at=now()
     where token=p_token and submitted_at is null and expires_at > now();
@@ -118,13 +127,13 @@ create or replace function public.bc_review_issue(p_booking_id uuid) returns jso
 create or replace function public.bc_review_admin_list() returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.admin_list()$$;
 create or replace function public.bc_review_moderate(p_id uuid,p_action text) returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.moderate(p_id,p_action)$$;
 create or replace function public.bc_review_status(p_token text) returns text language sql security invoker set search_path='' as $$select bc_review_private.status(p_token)$$;
-create or replace function public.bc_review_submit(p_token text,p_rating integer,p_comment text,p_name text,p_consent boolean) returns text language sql security invoker set search_path='' as $$select bc_review_private.submit(p_token,p_rating,p_comment,p_name,p_consent)$$;
+create or replace function public.bc_review_submit(p_token text,p_rating integer,p_comment text,p_name text,p_consent boolean,p_guide integer,p_vehicle integer,p_route integer,p_value integer,p_recommendation integer,p_private_comment text) returns text language sql security invoker set search_path='' as $$select bc_review_private.submit(p_token,p_rating,p_comment,p_name,p_consent,p_guide,p_vehicle,p_route,p_value,p_recommendation,p_private_comment)$$;
 create or replace function public.bc_review_public_list() returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.public_list()$$;
 revoke execute on all functions in schema bc_review_private from public,anon,authenticated;
 revoke execute on function public.bc_review_issue(uuid),public.bc_review_admin_list(),public.bc_review_moderate(uuid,text),
-  public.bc_review_status(text),public.bc_review_submit(text,integer,text,text,boolean),public.bc_review_public_list() from public,anon,authenticated;
+  public.bc_review_status(text),public.bc_review_submit(text,integer,text,text,boolean,integer,integer,integer,integer,integer,text),public.bc_review_public_list() from public,anon,authenticated;
 grant execute on function bc_review_private.issue(uuid),bc_review_private.admin_list(),bc_review_private.moderate(uuid,text),
   public.bc_review_issue(uuid),public.bc_review_admin_list(),public.bc_review_moderate(uuid,text) to authenticated;
-grant execute on function bc_review_private.status(text),bc_review_private.submit(text,integer,text,text,boolean),bc_review_private.public_list(),
-  public.bc_review_status(text),public.bc_review_submit(text,integer,text,text,boolean),public.bc_review_public_list() to anon,authenticated;
+grant execute on function bc_review_private.status(text),bc_review_private.submit(text,integer,text,text,boolean,integer,integer,integer,integer,integer,text),bc_review_private.public_list(),
+  public.bc_review_status(text),public.bc_review_submit(text,integer,text,text,boolean,integer,integer,integer,integer,integer,text),public.bc_review_public_list() to anon,authenticated;
 commit;
