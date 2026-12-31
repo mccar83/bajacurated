@@ -20,6 +20,7 @@
 <p class="fine" data-en="What made your expedition memorable? We'd love to hear your story." data-es="¿Qué hizo memorable tu expedición? Nos encantaría conocer tu historia.">What made your expedition memorable? We'd love to hear your story.</p>
 <textarea id="comment" maxlength="2000" style="min-height:150px"></textarea>
 <label class="consent"><input type="checkbox" id="consent"><span data-en="I allow Baja Curated to publish my experience testimonial and overall rating on its website. This is optional; my feedback will otherwise remain private." data-es="Autorizo a Baja Curated a publicar mi testimonio sobre la experiencia y calificación general en su sitio web. Es opcional; de lo contrario, mi opinión permanecerá privada.">I allow Baja Curated to publish my experience testimonial and overall rating on its website. This is optional; my feedback will otherwise remain private.</span></label>
+<p class="fine"><span data-en="You can ask us to remove a published testimonial at any time by emailing" data-es="Puedes solicitar que retiremos un testimonio publicado en cualquier momento escribiendo a">You can ask us to remove a published testimonial at any time by emailing</span> <a href="mailto:info@bajacurated.com" style="color:var(--muted)">info@bajacurated.com</a>.</p>
 <div id="name-row" hidden><label for="name" data-en="Display name (optional; first name or initials only)" data-es="Nombre para mostrar (opcional; solo nombre o iniciales)">Display name (optional; first name or initials only)</label><input id="name" maxlength="80" type="text"></div>
 <p class="fine" data-en="Please avoid sharing private or identifying information in your comment." data-es="Evita compartir datos privados o información que pueda identificar a alguien en tu comentario.">Please avoid sharing private or identifying information in your comment.</p>
 <fieldset class="details"><legend data-en="Help us improve (optional)" data-es="Ayúdanos a mejorar (opcional)">Help us improve (optional)</legend>
@@ -40,7 +41,7 @@
 <section aria-labelledby="google-title"><h2 id="google-title" data-en="Share your experience on Google" data-es="Comparte tu experiencia en Google">Share your experience on Google</h2>
 <p data-en="You can also leave an honest public review on our Google Business Profile. This is entirely optional and available whether or not you send private feedback." data-es="También puedes dejar una opinión pública honesta en nuestro Perfil de Negocio de Google. Es completamente opcional y está disponible hayas enviado o no una opinión privada.">You can also leave an honest public review on our Google Business Profile. This is entirely optional and available whether or not you send private feedback.</p>
 <a class="primary" href="https://g.page/r/CV7WddDXDD8SEBM/review" target="_blank" rel="noopener noreferrer" data-en="Leave a Google review" data-es="Opinar en Google">Leave a Google review</a></section>
-<p class="footer"><a href="/">Baja Curated</a> · <a href="/privacidad/" data-en="Privacy notice" data-es="Aviso de privacidad">Privacy notice</a></p>
+<p class="footer"><a href="/">Baja Curated</a> · <a id="privacy-link" href="/privacidad/#en" data-en="Privacy notice" data-es="Aviso de privacidad">Privacy notice</a></p>
 </main>
 <script>
 const SB_URL = 'https://tdcpxawarfgtgnfwdthh.supabase.co';
@@ -51,7 +52,7 @@ const messages={loading:['Checking your invitation…','Verificando tu invitaci�
 let state='loading';
 const token=location.hash.slice(1);
 function setState(value){state=value;$('state').textContent=(messages[value]||messages.error)[lang==='es'?1:0];$('review-form').hidden=value!=='ready';}
-function translate(){document.documentElement.lang=lang;document.querySelectorAll('[data-en][data-es]').forEach(el=>el.textContent=el.dataset[lang]);$('lang').textContent=lang==='en'?'ES':'EN';setState(state);}
+function translate(){document.documentElement.lang=lang;document.querySelectorAll('[data-en][data-es]').forEach(el=>el.textContent=el.dataset[lang]);$('lang').textContent=lang==='en'?'ES':'EN';$('privacy-link').href=lang==='en'?'/privacidad/#en':'/privacidad/';setState(state);}
 $('lang').addEventListener('click',()=>{lang=lang==='en'?'es':'en';translate();});
 async function rpc(name,body){
  const response=await fetch(SB_URL+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
