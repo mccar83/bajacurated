@@ -1,0 +1,130 @@
+-- Baja Curated: token-based post-tour feedback and consent-based moderation.
+-- One invitation per completed reservation group, no public customer data by default.
+begin;
+create schema if not exists bc_review_private;
+revoke all on schema bc_review_private from public, anon, authenticated;
+grant usage on schema bc_review_private to anon, authenticated;
+create table if not exists bc_review_private.reviews (
+  id uuid primary key default gen_random_uuid(),
+  group_key text not null unique,
+  booking_id uuid not null,
+  booking_date date not null,
+  token text not null unique default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '60 days'),
+  invited_at timestamptz,
+  submitted_at timestamptz,
+  rating smallint check (rating between 1 and 5),
+  comment text check (char_length(comment) <= 2000),
+  display_name text check (char_length(display_name) <= 80),
+  publication_consent boolean not null default false,
+  published_at timestamptz,
+  resolved_at timestamptz,
+  check (published_at is null or (submitted_at is not null and publication_consent and length(trim(coalesce(comment,''))) > 0))
+);
+alter table bc_review_private.reviews enable row level security;
+revoke all on bc_review_private.reviews from public, anon, authenticated;
+create index if not exists bc_reviews_published_idx on bc_review_private.reviews(published_at desc) where published_at is not null;
+
+-- Privileged functions live in the non-exposed schema; all administrator operations check actual auth and role.
+create or replace function bc_review_private.assert_admin() returns void
+language plpgsql security invoker set search_path = '' as $$
+begin
+  if auth.uid() is null or not coalesce(public.is_bc_admin(),false) or coalesce(auth.jwt()->>'is_anonymous','false')='true' then
+    raise exception 'Administrator required' using errcode='42501';
+  end if;
+end
+$$;
+create or replace function bc_review_private.issue(p_booking_id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare b public.bc_bookings%rowtype; g text; r bc_review_private.reviews%rowtype;
+begin
+  perform bc_review_private.assert_admin();
+  select * into b from public.bc_bookings where id = p_booking_id;
+  if not found or b.status is distinct from 'completed' or b.booking_date > (now() at time zone 'America/Mazatlan')::date then
+    raise exception 'Reservation must be completed' using errcode='22023';
+  end if;
+  g := coalesce(nullif(b.group_ref::text,''),nullif(b.booking_ref::text,''),b.id::text);
+  if exists(select 1 from public.bc_bookings q where coalesce(nullif(q.group_ref::text,''),nullif(q.booking_ref::text,''),q.id::text)=g and (q.status is null or q.status not in ('completed','cancelled'))) then
+    raise exception 'Complete all reservation vehicles before inviting' using errcode='22023';
+  end if;
+  insert into bc_review_private.reviews(group_key,booking_id,booking_date)
+    values(g,b.id,b.booking_date) on conflict(group_key) do nothing;
+  select * into r from bc_review_private.reviews where group_key=g;
+  return to_jsonb(r);
+end
+$$;
+create or replace function bc_review_private.admin_list() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform bc_review_private.assert_admin();
+  return coalesce((select jsonb_agg(to_jsonb(r) order by r.created_at desc) from bc_review_private.reviews r),'[]'::jsonb);
+end
+$$;
+create or replace function bc_review_private.moderate(p_id uuid,p_action text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare r bc_review_private.reviews%rowtype;
+begin
+  perform bc_review_private.assert_admin();
+  if p_action='publish' then
+    update bc_review_private.reviews set published_at=coalesce(published_at,now())
+      where id=p_id and submitted_at is not null and publication_consent and length(trim(coalesce(comment,'')))>0 returning * into r;
+  elsif p_action='unpublish' then
+    update bc_review_private.reviews set published_at=null where id=p_id returning * into r;
+  elsif p_action='invited' then
+    update bc_review_private.reviews set invited_at=coalesce(invited_at,now()) where id=p_id returning * into r;
+  elsif p_action='resolve' then
+    update bc_review_private.reviews set resolved_at=coalesce(resolved_at,now()) where id=p_id and submitted_at is not null returning * into r;
+  elsif p_action='reopen' then
+    update bc_review_private.reviews set resolved_at=null where id=p_id and submitted_at is not null returning * into r;
+  else raise exception 'Invalid action' using errcode='22023';
+  end if;
+  if not found then raise exception 'Action unavailable' using errcode='22023'; end if;
+  return to_jsonb(r);
+end
+$$;
+-- Anonymous operations are deliberately capability-authorized, not identity-authorized.
+-- The 256-bit random invitation token is required and never returned by either public endpoint.
+create or replace function bc_review_private.status(p_token text) returns text
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select case when submitted_at is not null then 'submitted' when expires_at <= now() then 'expired' else 'ready' end
+    from bc_review_private.reviews where token=p_token and p_token ~ '^[a-f0-9]{64}$'),'invalid');
+$$;
+create or replace function bc_review_private.submit(p_token text,p_rating integer,p_comment text,p_name text,p_consent boolean)
+returns text language plpgsql security definer set search_path = '' as $$
+begin
+  if p_token is null or p_token !~ '^[a-f0-9]{64}$' or p_rating is null or p_rating not between 1 and 5
+    or char_length(coalesce(p_comment,'')) > 2000 or char_length(coalesce(p_name,'')) > 80 or p_consent is null then
+    return 'invalid';
+  end if;
+  update bc_review_private.reviews set rating=p_rating,comment=trim(coalesce(p_comment,'')),
+    display_name=case when p_consent then nullif(trim(coalesce(p_name,'')),'') else null end,
+    publication_consent=p_consent,submitted_at=now()
+    where token=p_token and submitted_at is null and expires_at > now();
+  if found then return 'submitted'; end if;
+  return bc_review_private.status(p_token);
+end
+$$;
+create or replace function bc_review_private.public_list() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('rating',r.rating,'comment',r.comment,
+    'display_name',coalesce(r.display_name,'')) order by r.published_at desc),'[]'::jsonb)
+  from (select rating,comment,display_name,booking_date,published_at from bc_review_private.reviews
+      where publication_consent and published_at is not null and submitted_at is not null
+        and length(trim(coalesce(comment,'')))>0 order by published_at desc limit 50) r;
+$$;
+-- Only invoker wrappers are exposed to PostgREST. No direct table access for app roles.
+create or replace function public.bc_review_issue(p_booking_id uuid) returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.issue(p_booking_id)$$;
+create or replace function public.bc_review_admin_list() returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.admin_list()$$;
+create or replace function public.bc_review_moderate(p_id uuid,p_action text) returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.moderate(p_id,p_action)$$;
+create or replace function public.bc_review_status(p_token text) returns text language sql security invoker set search_path='' as $$select bc_review_private.status(p_token)$$;
+create or replace function public.bc_review_submit(p_token text,p_rating integer,p_comment text,p_name text,p_consent boolean) returns text language sql security invoker set search_path='' as $$select bc_review_private.submit(p_token,p_rating,p_comment,p_name,p_consent)$$;
+create or replace function public.bc_review_public_list() returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.public_list()$$;
+revoke execute on all functions in schema bc_review_private from public,anon,authenticated;
+revoke execute on function public.bc_review_issue(uuid),public.bc_review_admin_list(),public.bc_review_moderate(uuid,text),
+  public.bc_review_status(text),public.bc_review_submit(text,integer,text,text,boolean),public.bc_review_public_list() from public,anon,authenticated;
+grant execute on function bc_review_private.issue(uuid),bc_review_private.admin_list(),bc_review_private.moderate(uuid,text),
+  public.bc_review_issue(uuid),public.bc_review_admin_list(),public.bc_review_moderate(uuid,text) to authenticated;
+grant execute on function bc_review_private.status(text),bc_review_private.submit(text,integer,text,text,boolean),bc_review_private.public_list(),
+  public.bc_review_status(text),public.bc_review_submit(text,integer,text,text,boolean),public.bc_review_public_list() to anon,authenticated;
+commit;
