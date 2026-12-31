@@ -1,0 +1,64 @@
+// Runs with Node's built-in test runner. No browser, network or production database is used.
+// Simulates the DOM and captures the exact payloads sent by the real browser scripts.
+const {test}=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm');
+const inline=path=>fs.readFileSync(path,'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+const reviewHtml=fs.readFileSync('review/index.html','utf8');
+function node(tag='div'){
+ return {tag,textContent:'',children:[],dataset:{},style:{},hidden:false,checked:false,value:'',disabled:false,events:{},classList:{toggle(){}},
+ append(...x){this.children.push(...x);},replaceChildren(...x){this.children=x;},setAttribute(k,v){this[k]=v;},addEventListener(k,v){this.events[k]=v;},querySelector(){return {value:'1'}}};
+}
+function doc(){
+ const byId={};return {documentElement:{lang:'en'},byId,getElementById(id){return byId[id]||=node(id);},querySelectorAll(){return []},createElement:node};
+}
+const flush=()=>new Promise(r=>setImmediate(r));
+async function guest(fields,token='a'.repeat(64),serverStatus='ready'){
+ const document=doc(), calls=[], val=(id,v)=>document.getElementById(id).value=v;
+ val('comment',fields.comment||'');val('private-comment',fields.privateComment||'');val('name',fields.name||'');document.getElementById('consent').checked=!!fields.consent;
+ const ctx={document,location:{search:'?lang=en',hash:'#'+token},URLSearchParams,FormData:class{get(k){return fields[k]??null}},fetch:async(url,req)=>{calls.push({url,body:JSON.parse(req.body)});return {ok:true,json:async()=>url.endsWith('bc_review_status')?serverStatus:'submitted'};}};
+ vm.runInNewContext(inline('review/index.html'),ctx);
+ await flush();return {document,calls,submit:async()=>document.getElementById('review-form').events.submit({preventDefault(){},target:{}})};
+}
+test('guest form, optional scores represent null, private comment distinct, unauthorized name omitted',async()=>{
+ const x=await guest({rating:'5',guide:'4',recommendation:'10',comment:'My testimonial',privateComment:'Private issue',name:'must not send'});
+ assert.equal(x.document.getElementById('review-form').hidden,false);
+ await x.submit();const b=x.calls[1].body;
+ assert.equal(b.p_rating,5);assert.equal(b.p_guide,4);assert.equal(b.p_vehicle,null);assert.equal(b.p_route,null);assert.equal(b.p_value,null);assert.equal(b.p_recommendation,10);assert.equal(b.p_comment,'My testimonial');assert.equal(b.p_private_comment,'Private issue');assert.equal(b.p_name,'');assert.equal(b.p_consent,false);assert.equal(x.document.getElementById('review-form').hidden,true);
+});
+test('low ratings and consent do not alter Google invitation; all detail fields transmitted',async()=>{
+ const x=await guest({rating:'2',guide:'2',vehicle:'3',route:'2',value:'1',recommendation:'0',comment:'Not good',privateComment:'Private',name:'Guest',consent:true});
+ await x.submit();const b=x.calls[1].body;assert.equal(b.p_rating,2);assert.equal(b.p_guide,2);assert.equal(b.p_vehicle,3);assert.equal(b.p_route,2);assert.equal(b.p_value,1);assert.equal(b.p_recommendation,0);assert.equal(b.p_name,'Guest');assert.equal(b.p_consent,true);
+ assert.equal((reviewHtml.match(/https:\/\/g\.page\/r\/CV7WddDXDD8SEBM\/review/g)||[]).length,1);
+ const section=reviewHtml.split('<section aria-labelledby="google-title">')[1].split('</section>')[0];assert.ok(!section.includes('hidden'));assert.ok(!inline('review/index.html').includes('google-title'));
+});
+test('invalid or used invitation cannot submit',async()=>{
+ const a=await guest({rating:'5'},'bad');assert.equal(a.calls.length,0);assert.equal(a.document.getElementById('review-form').hidden,true);
+ const b=await guest({rating:'5'},'b'.repeat(64),'submitted');assert.equal(b.document.getElementById('review-form').hidden,true);await b.submit();assert.equal(b.calls.length,1);
+});
+function all(n){return [n,...n.children.flatMap(all)]}
+async function dashboard(role='admin'){
+ const document=doc();const calls=[];
+ const rows=[{id:'a',group_key:'demo-a',booking_date:'2026-12-31',submitted_at:'now',rating:5,guide_rating:5,vehicle_rating:4,route_rating:5,value_rating:4,recommendation:10,comment:'Publishable',private_comment:'Never public',publication_consent:true},{id:'b',group_key:'demo-b',booking_date:'2026-12-31',submitted_at:'now',rating:4,guide_rating:2,recommendation:6,comment:'Do not publish',private_comment:'Internal',publication_consent:false}];
+ const sb={auth:{getSession:async()=>({data:{session:{user:{email:'test@example.test'}}}})},from(table){const chain={select(){return chain},eq(){return chain},maybeSingle:async()=>({data:{role}}),order(){return chain},limit:async()=>({data:[],error:null})};return chain},rpc:async(name,args)=>{calls.push({name,args});if(name==='bc_review_admin_list')return {data:rows,error:null};if(name==='bc_review_moderate'){const row=rows.find(r=>r.id===args.p_id);if(args.p_action==='publish')row.published_at='now';if(args.p_action==='unpublish')row.published_at=null;return {data:row,error:null};}throw Error(name)}};
+ const ctx={document,window:{supabase:{createClient:()=>sb}},location:{origin:'https://example.test'},navigator:{clipboard:{writeText:async()=>{}}},confirm:()=>true};
+ vm.runInNewContext(inline('panel/reviews/index.html'),ctx);await flush();await flush();
+ return {document,calls,rows,get(label){return all(document.getElementById('reviews')).filter(x=>x.textContent===label)}};
+}
+test('only authorized testimonials get publication action; detail low rating flags private attention',async()=>{
+ const d=await dashboard();assert.equal(d.document.getElementById('dashboard').hidden,false);assert.equal(d.get('Aprobar y publicar').length,1);assert.equal(d.get('Sugerencia privada (no publicar)').length,2);assert.equal(d.get('Requiere atención').length,1);
+ await d.get('Aprobar y publicar')[0].onclick();await flush();await flush();
+ const changes=d.calls.filter(x=>x.name==='bc_review_moderate');assert.equal(changes.length,1);assert.equal(changes[0].args.p_id,'a');assert.equal(changes[0].args.p_action,'publish');assert.equal(d.rows[1].published_at,undefined);assert.equal(d.get('Retirar de la web').length,1);
+ await d.get('Retirar de la web')[0].onclick();await flush();await flush();assert.equal(d.rows[0].published_at,null);
+});
+test('non-admin does not load the private reviews endpoint',async()=>{const d=await dashboard('viewer');assert.equal(d.document.getElementById('dashboard').hidden,true);assert.equal(d.calls.length,0);});
+test('homepage renders approved testimonial as text, never displays private comment or detailed scores',async()=>{
+ const document=doc();const section=document.getElementById('guest-reviews');section.hidden=true;const sample={rating:4,comment:'<img onerror=alert(1)>',display_name:'Example',private_comment:'SECRET PRIVATE',guide_rating:1};
+ const ctx={document,fetch:async()=>({ok:true,json:async()=>[sample]})};vm.runInNewContext(fs.readFileSync('media/baja/guest-reviews.js','utf8'),ctx);await flush();await flush();
+ const list=all(document.getElementById('guest-review-list'));assert.ok(list.some(n=>n.textContent===sample.comment));assert.ok(!list.some(n=>String(n.textContent).includes('SECRET PRIVATE')));assert.equal(section.hidden,false);
+});
+test('SQL static privacy: anonymous app roles receive no table grants, private details excluded from public projection',()=>{
+ const sql=fs.readFileSync('supabase/migrations/20261231_bc_guest_reviews.sql','utf8');
+ const publicFn=sql.split('create or replace function bc_review_private.public_list()')[1].split('-- Only invoker wrappers')[0];
+ for(const secret of ['private_comment','guide_rating','vehicle_rating','route_rating','value_rating','recommendation','token','group_key','booking_id'])assert.ok(!publicFn.includes(secret),secret);
+ assert.ok(sql.includes('where publication_consent and published_at is not null'));assert.ok(sql.includes('revoke all on bc_review_private.reviews from public, anon, authenticated'));assert.ok(sql.includes('alter table bc_review_private.reviews enable row level security'));
+ assert.ok(sql.includes('where token=p_token and submitted_at is null and expires_at > now()'));assert.equal((sql.match(/\$\$/g)||[]).length%2,0);
+});
