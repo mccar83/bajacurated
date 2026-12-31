@@ -9,6 +9,7 @@
 <p id="status" role="status" aria-live="polite">Comprobando sesión…</p>
 <div id="dashboard" hidden>
 <div class="kpis" id="kpis"></div>
+<section><h2>Indicadores de calidad</h2><p>Promedios de respuestas reales; las preguntas omitidas no cuentan. NPS de −100 a 100.</p><div class="kpis" id="metrics"></div></section>
 <section><h2>Reservas completadas · generar enlace</h2><p>Una invitación por grupo de reserva. Copia el enlace para enviarlo personalmente por correo o WhatsApp. No se enviará ningún mensaje automático.</p><div id="bookings"></div></section>
 <section><h2>Invitaciones, comentarios y aprobación</h2><p>Las opiniones son privadas de inicio. Publicar un comentario solo es posible si el cliente otorgó consentimiento. Las reseñas públicas de Google siempre son independientes del resultado interno.</p><div id="reviews"></div></section>
 </div></main>
@@ -45,10 +46,17 @@ async function run(fn){
  catch(e){busy=false;render();status('No se realizó el cambio: '+e.message,true);return;}
  busy=false;await reload();
 }
+const measures=[['rating','General'],['guide_rating','Guía'],['vehicle_rating','Vehículo'],['route_rating','Ruta'],['value_rating','Calidad-precio']];
+const needsAttention=r=>measures.some(([k])=>Number.isInteger(r[k])&&r[k]<=3)||(Number.isInteger(r.recommendation)&&r.recommendation<=6);
 function render(){
  const k=$('kpis');k.replaceChildren();
- const submitted=reviews.filter(r=>r.submitted_at), open=submitted.filter(r=>r.rating<=3&&!r.resolved_at);
+ const submitted=reviews.filter(r=>r.submitted_at), open=submitted.filter(r=>needsAttention(r)&&!r.resolved_at);
  for(const [label,n] of [['Invitaciones',reviews.length],['Respuestas',submitted.length],['Pendientes de atención',open.length],['Publicadas',submitted.filter(r=>r.published_at).length]]){const item=node('div',undefined,'kpi');item.append(node('strong',String(n)),node('span',label));k.append(item);}
+ const metrics=$('metrics');metrics.replaceChildren();
+ for(const [key,label] of measures){const values=submitted.map(r=>r[key]).filter(Number.isInteger);const tile=node('div',undefined,'kpi');tile.append(node('strong',values.length?(values.reduce((a,b)=>a+b,0)/values.length).toFixed(1)+'/5':'—'),node('span',label+' · '+values.length+' respuestas'));metrics.append(tile);}
+ const recommend=submitted.map(r=>r.recommendation).filter(Number.isInteger);
+ const nps=recommend.length?Math.round(100*(recommend.filter(x=>x>=9).length-recommend.filter(x=>x<=6).length)/recommend.length):null;
+ const npsTile=node('div',undefined,'kpi');npsTile.append(node('strong',nps===null?'—':String(nps)),node('span','NPS · '+recommend.length+' respuestas'));metrics.append(npsTile);
  const bk=$('bookings');bk.replaceChildren();
  const seen=new Set();
  for(const b of bookings){
@@ -69,7 +77,11 @@ function render(){
   if(r.published_at)badge(title,'Publicada','good');else if(r.submitted_at)badge(title,'Privada');
   row.append(title);
   if(r.submitted_at){
-   row.append(node('small',r.publication_consent?'Cliente autoriza publicar en la web':'Cliente no autoriza publicar'),node('p',r.comment||'(Sin comentario)'));
+   row.append(node('small',r.publication_consent?'Testimonio autorizado para publicar en la web':'Cliente no autoriza publicar'),node('p',r.comment||'(Sin testimonio)'));
+   const scores=measures.slice(1).filter(([key])=>Number.isInteger(r[key])).map(([key,label])=>label+': '+r[key]+'/5');
+   if(Number.isInteger(r.recommendation))scores.push('Recomendación: '+r.recommendation+'/10');
+   if(scores.length)row.append(node('small','Indicadores privados · '+scores.join(' · ')));
+   if(r.private_comment?.trim()){row.append(node('h4','Sugerencia privada (no publicar)'),node('p',r.private_comment));}
    if(r.display_name)row.append(node('small','Nombre autorizado: '+r.display_name));
   }else{
    const holder=node('div',undefined,'invite'), input=node('input',undefined,'field');
@@ -81,8 +93,8 @@ function render(){
   if(r.submitted_at){
    const actions=node('div',undefined,'actions');
    if(r.published_at)actions.append(button('Retirar de la web',()=>{if(confirm('¿Retirar este comentario del sitio público?'))run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'unpublish'}));}));
-   else if(r.publication_consent&&r.comment?.trim())actions.append(button('Aprobar y publicar',()=>{if(confirm('¿Publicar esta opinión, calificación y nombre autorizado en el sitio web?'))run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'publish'}));},true));
-   if(r.rating<=3)actions.append(r.resolved_at?button('Reabrir seguimiento',()=>run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'reopen'}))):button('Marcar atendida',()=>run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'resolve'}))));
+   else if(r.publication_consent&&r.comment?.trim())actions.append(button('Aprobar y publicar',()=>{if(confirm('¿Publicar únicamente el testimonio, la calificación general y el nombre autorizado en el sitio web? Los indicadores y sugerencias privadas no se publican.'))run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'publish'}));},true));
+   if(needsAttention(r))actions.append(r.resolved_at?button('Reabrir seguimiento',()=>run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'reopen'}))):button('Marcar atendida',()=>run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'resolve'}))));
    row.append(actions);
   }
   container.append(row);
