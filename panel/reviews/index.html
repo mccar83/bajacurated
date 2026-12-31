@@ -72,7 +72,7 @@ function render(){
  const container=$('reviews');container.replaceChildren();
  for (const r of reviews){
   const row=node('div',undefined,'row'), title=node('h3',r.group_key+' · '+r.booking_date);
-  if(r.submitted_at){badge(title,'★ '+r.rating+'/5');if(r.rating<=3&&!r.resolved_at)badge(title,'Requiere atención','attention');}
+  if(r.submitted_at){badge(title,'★ '+r.rating+'/5');if(needsAttention(r)&&!r.resolved_at)badge(title,'Requiere atención','attention');}
   else badge(title,r.invited_at?'Enviada manualmente':'Sin marcar enviada');
   if(r.published_at)badge(title,'Publicada','good');else if(r.submitted_at)badge(title,'Privada');
   row.append(title);
