@@ -51,7 +51,7 @@ const needsAttention=r=>measures.some(([k])=>Number.isInteger(r[k])&&r[k]<=3)||(
 function render(){
  const k=$('kpis');k.replaceChildren();
  const submitted=reviews.filter(r=>r.submitted_at), open=submitted.filter(r=>needsAttention(r)&&!r.resolved_at);
- for(const [label,n] of [['Invitaciones',reviews.length],['Respuestas',submitted.length],['Pendientes de atención',open.length],['Publicadas',submitted.filter(r=>r.published_at).length]]){const item=node('div',undefined,'kpi');item.append(node('strong',String(n)),node('span',label));k.append(item);}
+ for(const [label,n] of [['Enlaces generados',reviews.length],['Envíos registrados',reviews.filter(r=>r.invited_at).length],['Respuestas',submitted.length],['Pendientes de atención',open.length],['Publicadas',submitted.filter(r=>r.published_at).length]]){const item=node('div',undefined,'kpi');item.append(node('strong',String(n)),node('span',label));k.append(item);}
  const metrics=$('metrics');metrics.replaceChildren();
  for(const [key,label] of measures){const values=submitted.map(r=>r[key]).filter(Number.isInteger);const tile=node('div',undefined,'kpi');tile.append(node('strong',values.length?(values.reduce((a,b)=>a+b,0)/values.length).toFixed(1)+'/5':'—'),node('span',label+' · '+values.length+' respuestas'));metrics.append(tile);}
  const recommend=submitted.map(r=>r.recommendation).filter(Number.isInteger);
@@ -73,7 +73,7 @@ function render(){
  for (const r of reviews){
   const row=node('div',undefined,'row'), title=node('h3',r.group_key+' · '+r.booking_date);
   if(r.submitted_at){badge(title,'★ '+r.rating+'/5');if(needsAttention(r)&&!r.resolved_at)badge(title,'Requiere atención','attention');}
-  else badge(title,r.invited_at?'Enviada manualmente':'Sin marcar enviada');
+  else if(new Date(r.expires_at).getTime()<=Date.now())badge(title,'Enlace vencido','attention');else badge(title,r.invited_at?'Enviada manualmente':'Sin marcar enviada');
   if(r.published_at)badge(title,'Publicada','good');else if(r.submitted_at)badge(title,'Privada');
   row.append(title);
   if(r.submitted_at){
@@ -83,6 +83,9 @@ function render(){
    if(scores.length)row.append(node('small','Indicadores privados · '+scores.join(' · ')));
    if(r.private_comment?.trim()){row.append(node('h4','Sugerencia privada (no publicar)'),node('p',r.private_comment));}
    if(r.display_name)row.append(node('small','Nombre autorizado: '+r.display_name));
+  }else if(new Date(r.expires_at).getTime()<=Date.now()){
+   row.append(node('small','El enlace venció. No lo envíes.'));
+   const actions=node('div',undefined,'actions');actions.append(button('Renovar enlace',()=>{if(confirm('¿Renovar el enlace vencido? El anterior dejará de funcionar.'))run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'renew'}));}));row.append(actions);
   }else{
    const holder=node('div',undefined,'invite'), input=node('input',undefined,'field');
    input.readOnly=true;input.value=reviewLink(r.token);input.setAttribute('aria-label','Enlace de invitación (inglés)');holder.append(input,button('Copiar EN',()=>copy(reviewLink(r.token))),button('Copiar ES',()=>copy(reviewLink(r.token,'es'))));row.append(holder);
