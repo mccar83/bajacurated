@@ -79,6 +79,9 @@ begin
     update bc_review_private.reviews set published_at=null where id=p_id returning * into r;
   elsif p_action='invited' then
     update bc_review_private.reviews set invited_at=coalesce(invited_at,now()) where id=p_id returning * into r;
+  elsif p_action='renew' then
+    update bc_review_private.reviews set token=replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+      expires_at=now()+interval '60 days', invited_at=null where id=p_id and submitted_at is null and expires_at<=now() returning * into r;
   elsif p_action='resolve' then
     update bc_review_private.reviews set resolved_at=coalesce(resolved_at,now()) where id=p_id and submitted_at is not null returning * into r;
   elsif p_action='reopen' then
