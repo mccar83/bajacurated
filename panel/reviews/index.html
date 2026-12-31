@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Reseñas · Baja Curated Admin</title>
+<link rel="icon" href="/favicon.svg"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#080808;--card:#151515;--text:#f4f1eb;--muted:#a9a9a9;--yellow:#f5c518}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:30px 16px}header{display:flex;gap:16px;justify-content:space-between;align-items:center;flex-wrap:wrap}.brand{letter-spacing:3px;color:var(--yellow);font-weight:800;font-size:12px}h1{font-size:2.3rem;margin:4px 0}h2{font-size:1.15rem;margin-top:0}p{color:var(--muted)}section{background:var(--card);border:1px solid #303030;border-radius:9px;margin-top:20px;padding:20px}.row{padding:16px 0;border-top:1px solid #333}.row:first-child{border-top:0}.row h3{font-size:1rem;margin:0}.row small{color:var(--muted)}.row p{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);margin:8px 0}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}button,a.btn{font:600 .85rem system-ui;color:var(--text);background:#272727;border:1px solid #444;border-radius:6px;padding:10px 12px;cursor:pointer;text-decoration:none}button.primary{background:var(--yellow);color:#121212;border-color:var(--yellow)}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,a:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}.badge{display:inline-block;border:1px solid #555;border-radius:100px;padding:2px 8px;margin-left:6px;font-size:.75rem}.attention{color:#ffb17e;border-color:#a35d2a}.good{color:#9be2b0;border-color:#276c3b}.kpis{display:flex;flex-wrap:wrap;gap:10px}.kpi{min-width:152px;background:#1f1f1f;border:1px solid #333;border-radius:8px;padding:12px}.kpi strong{display:block;font-size:1.7rem;color:var(--yellow)}.kpi span{color:var(--muted)}#status{min-height:24px;color:var(--text)}#status.error{color:#ffb1a7}.field{background:#101010;border:1px solid #444;border-radius:5px;color:var(--text);padding:9px 12px;min-width:0;width:100%;font:inherit}.invite{display:flex;gap:8px;margin-top:10px}.invite .field{flex:1}.invite button{flex-shrink:0}[hidden]{display:none!important}
+</style></head><body><main>
+<header><div><div class="brand">BAJA CURATED · ADMIN</div><h1>Reseñas de clientes</h1></div><div class="actions"><button id="refresh" hidden>Actualizar</button><a class="btn" href="/panel/">Volver al panel</a></div></header>
+<p id="status" role="status" aria-live="polite">Comprobando sesión…</p>
+<div id="dashboard" hidden>
+<div class="kpis" id="kpis"></div>
+<section><h2>Reservas completadas · generar enlace</h2><p>Una invitación por grupo de reserva. Copia el enlace para enviarlo personalmente por correo o WhatsApp. No se enviará ningún mensaje automático.</p><div id="bookings"></div></section>
+<section><h2>Invitaciones, comentarios y aprobación</h2><p>Las opiniones son privadas de inicio. Publicar un comentario solo es posible si el cliente otorgó consentimiento. Las reseñas públicas de Google siempre son independientes del resultado interno.</p><div id="reviews"></div></section>
+</div></main>
+<script>
+const SB_URL = 'https://tdcpxawarfgtgnfwdthh.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRkY3B4YXdhcmZndGduZndkdGhoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1MTk4ODIsImV4cCI6MjA5NDA5NTg4Mn0.birNHYp_IIp2LlZ1x5L8QQTke_jtVtG12jf1jJcuCFE';
+const sb=window.supabase.createClient(SB_URL,SB_KEY);
+const $=id=>document.getElementById(id);
+let reviews=[],bookings=[],busy=false;
+function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
+function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
+const group=b=>String(b.group_ref||b.booking_ref||b.id);
+const reviewLink=(token,lang='en')=>location.origin+'/review/?lang='+lang+'#'+token;
+function badge(parent,label,cls=''){parent.append(node('span',label,'badge '+cls));}
+function button(label,fn,primary=false){const b=node('button',label,primary?'primary':'');b.type='button';b.disabled=busy;b.onclick=fn;return b;}
+async function copy(text){try{await navigator.clipboard.writeText(text);status('Copiado. Puedes pegarlo en el correo o WhatsApp.');}catch{status('No se pudo copiar automáticamente; selecciona el enlace visible.',true);}}
+async function rpc(name,args={}){const{data,error}=await sb.rpc(name,args);if(error)throw Error(error.message);return data;}
+async function authorize(){const {data:{session}}=await sb.auth.getSession();if(!session)return false;const {data,error}=await sb.from('bc_admins').select('role').eq('email',session.user.email).maybeSingle();return !error&&data?.role==='admin';}
+async function reload(){
+ if(busy)return;busy=true;$('refresh').disabled=true;status('Cargando…');
+ try {
+  if(!await authorize()){$('dashboard').hidden=true;status('Se requiere iniciar sesión como administrador desde el panel.',true);return;}
+  $('dashboard').hidden=false;$('refresh').hidden=false;
+  const result=await sb.from('bc_bookings').select('id,booking_date,booking_ref,group_ref,client_name,status').eq('status','completed').order('booking_date',{ascending:false}).limit(200);
+  if(result.error)throw Error(result.error.message);
+  bookings=result.data||[];
+  reviews=await rpc('bc_review_admin_list')||[];
+  status('Actualizado.');
+ }catch(e){status('No se pudo cargar el sistema de reseñas: '+e.message,true);}
+ finally{busy=false;$('refresh').disabled=false;render();}
+}
+async function run(fn){
+ if(busy)return;busy=true;render();try{await fn();status('Guardado.');}
+ catch(e){busy=false;render();status('No se realizó el cambio: '+e.message,true);return;}
+ busy=false;await reload();
+}
+function render(){
+ const k=$('kpis');k.replaceChildren();
+ const submitted=reviews.filter(r=>r.submitted_at), open=submitted.filter(r=>r.rating<=3&&!r.resolved_at);
+ for(const [label,n] of [['Invitaciones',reviews.length],['Respuestas',submitted.length],['Pendientes de atención',open.length],['Publicadas',submitted.filter(r=>r.published_at).length]]){const item=node('div',undefined,'kpi');item.append(node('strong',String(n)),node('span',label));k.append(item);}
+ const bk=$('bookings');bk.replaceChildren();
+ const seen=new Set();
+ for(const b of bookings){
+  const g=group(b);if(seen.has(g))continue;seen.add(g);
+  const row=node('div',undefined,'row'), title=node('h3',(b.client_name||'Cliente')+' · '+g);
+  row.append(title,node('small',b.booking_date||''));
+  const existing=reviews.find(r=>r.group_key===g);
+  if(existing){badge(title,'Enlace generado','good');}
+  else{const actions=node('div',undefined,'actions');actions.append(button('Generar enlace',()=>run(()=>rpc('bc_review_issue',{p_booking_id:b.id})),true));row.append(actions);}
+  bk.append(row);
+ }
+ if(!seen.size)bk.append(node('p','No hay reservas completadas en la lista.'));
+ const container=$('reviews');container.replaceChildren();
+ for (const r of reviews){
+  const row=node('div',undefined,'row'), title=node('h3',r.group_key+' · '+r.booking_date);
+  if(r.submitted_at){badge(title,'★ '+r.rating+'/5');if(r.rating<=3&&!r.resolved_at)badge(title,'Requiere atención','attention');}
+  else badge(title,r.invited_at?'Enviada manualmente':'Sin marcar enviada');
+  if(r.published_at)badge(title,'Publicada','good');else if(r.submitted_at)badge(title,'Privada');
+  row.append(title);
+  if(r.submitted_at){
+   row.append(node('small',r.publication_consent?'Cliente autoriza publicar en la web':'Cliente no autoriza publicar'),node('p',r.comment||'(Sin comentario)'));
+   if(r.display_name)row.append(node('small','Nombre autorizado: '+r.display_name));
+  }else{
+   const holder=node('div',undefined,'invite'), input=node('input',undefined,'field');
+   input.readOnly=true;input.value=reviewLink(r.token);input.setAttribute('aria-label','Enlace de invitación (inglés)');holder.append(input,button('Copiar EN',()=>copy(reviewLink(r.token))),button('Copiar ES',()=>copy(reviewLink(r.token,'es'))));row.append(holder);
+   const actions=node('div',undefined,'actions');
+   if(!r.invited_at)actions.append(button('Registrar envío manual',()=>run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'invited'}))));
+   row.append(actions);
+  }
+  if(r.submitted_at){
+   const actions=node('div',undefined,'actions');
+   if(r.published_at)actions.append(button('Retirar de la web',()=>{if(confirm('¿Retirar este comentario del sitio público?'))run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'unpublish'}));}));
+   else if(r.publication_consent&&r.comment?.trim())actions.append(button('Aprobar y publicar',()=>{if(confirm('¿Publicar esta opinión, calificación y nombre autorizado en el sitio web?'))run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'publish'}));},true));
+   if(r.rating<=3)actions.append(r.resolved_at?button('Reabrir seguimiento',()=>run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'reopen'}))):button('Marcar atendida',()=>run(()=>rpc('bc_review_moderate',{p_id:r.id,p_action:'resolve'}))));
+   row.append(actions);
+  }
+  container.append(row);
+ }
+ if(!reviews.length)container.append(node('p','Aún no hay invitaciones generadas.'));
+}
+$('refresh').onclick=reload;reload();
+</script></body></html>
