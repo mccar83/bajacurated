@@ -262,6 +262,7 @@ tbody tr:hover td{background:rgba(255,255,255,.015);}
 /* Read-only role (viewer): hide every edit control; RLS blocks writes anyway */
 body.readonly .btn-new, body.readonly #dp-add-btn, body.readonly .btn-xs, body.readonly .chip-block-btn,
 body.readonly .btn-add-bl, body.readonly .btn-edit-vehicle, body.readonly .btn-link, body.readonly .btn-primary,
+body.readonly .review-nav{display:none!important;}
 body.readonly .nav-item[onclick*="'tours'"], body.readonly .nav-item[onclick*="'galeria'"],
 body.readonly .nav-item[onclick*="'concierges'"], body.readonly .nav-item[onclick*="/cms/"] { display: none !important; }
 </style>
@@ -300,6 +301,7 @@ body.readonly .nav-item[onclick*="'concierges'"], body.readonly .nav-item[onclic
       <div class="nav-item" onclick="showView('vehicles')"><span class="ni">🚙</span> Vehículos</div>
       <div class="nav-item" onclick="showView('concierges')"><span class="ni">🤝</span> Concierges</div>
       <div class="nav-item" onclick="window.open('/cms/','_blank')"><span class="ni">✍️</span> Blog <span style="font-size:.6rem;color:var(--text3);margin-left:auto;">↗</span></div>
+      <a class="nav-item review-nav" href="/panel/reviews/" style="text-decoration:none"><span class="ni">★</span> Reseñas</a>
     </nav>
     <div class="s-footer">
       <div class="user-info" id="user-email"></div>
