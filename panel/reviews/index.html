@@ -10,7 +10,7 @@
 <div id="dashboard" hidden>
 <div class="kpis" id="kpis"></div>
 <section><h2>Indicadores de calidad</h2><p>Promedios de respuestas reales; las preguntas omitidas no cuentan. NPS de −100 a 100.</p><div class="kpis" id="metrics"></div></section>
-<section><h2>Reservas completadas · enlaces por participante</h2><p>Genera un enlace individual de un solo uso por participante (hasta 50). Confirma cuántas personas viajaron. Puedes copiar todos los enlaces válidos para que la persona que reservó los distribuya, uno diferente por persona. No se enviará ningún mensaje automático.</p><div id="bookings"></div></section>
+<section><h2>Tours realizados · enlaces por participante</h2><p>Genera un enlace individual de un solo uso por participante (hasta 50). Confirma cuántas personas viajaron; la cifra de una reserva con varios vehículos puede repetirse. Si la reserva todavía está pendiente o confirmada, podrás confirmar que el tour ya terminó solo para las reseñas, sin modificar la reserva ni los cobros. Puedes copiar todos los enlaces válidos para que la persona que reservó los distribuya, uno diferente por persona. No se enviará ningún mensaje automático.</p><div id="bookings"></div></section>
 <section><h2>Invitaciones, comentarios y aprobación</h2><p>Las opiniones son privadas de inicio. Publicar un comentario solo es posible si el cliente otorgó consentimiento. Las reseñas públicas de Google siempre son independientes del resultado interno.</p><div id="reviews"></div></section>
 </div></main>
 <script>
@@ -22,6 +22,7 @@ let reviews=[],bookings=[],busy=false;
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error)}
 const group=b=>String(b.group_ref||b.booking_ref||b.id);
+const caboToday=()=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mazatlan',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=t=>parts.find(p=>p.type===t).value;return get('year')+'-'+get('month')+'-'+get('day');};
 const reviewLink=(token,lang='en')=>location.origin+'/review/?lang='+lang+'#'+token;
 function badge(parent,label,cls=''){parent.append(node('span',label,'badge '+cls));}
 function button(label,fn,primary=false){const b=node('button',label,primary?'primary':'');b.type='button';b.disabled=busy;b.onclick=fn;return b;}
@@ -33,7 +34,7 @@ async function reload(){
  try {
   if(!await authorize()){$('dashboard').hidden=true;status('Se requiere iniciar sesión como administrador desde el panel.',true);return;}
   $('dashboard').hidden=false;$('refresh').hidden=false;
-  const result=await sb.from('bc_bookings').select('id,booking_date,booking_ref,group_ref,client_name,status,num_guests').eq('status','completed').order('booking_date',{ascending:false}).limit(200);
+  const result=await sb.from('bc_bookings').select('id,booking_date,booking_ref,group_ref,client_name,status,num_guests').in('status',['completed','confirmed','pending']).lte('booking_date',caboToday()).order('booking_date',{ascending:false}).limit(200);
   if(result.error)throw Error(result.error.message);
   bookings=result.data||[];
   reviews=await rpc('bc_review_admin_list')||[];
@@ -67,14 +68,18 @@ function render(){
   const answered=existing.filter(r=>r.submitted_at).length;
   const available=existing.filter(r=>!r.submitted_at&&new Date(r.expires_at).getTime()>Date.now());
   badge(title,answered+'/'+existing.length+' respuestas',answered?'good':'');
-  const suggested=bookings.filter(x=>group(x)===g).reduce((n,x)=>n+(Number.isInteger(x.num_guests)&&x.num_guests>0?x.num_guests:0),0);
+  const groupBookings=bookings.filter(x=>group(x)===g);
+  const pending=groupBookings.some(x=>x.status!=='completed');
+  if(pending)badge(title,'Confirmar tour realizado','attention');
+  const suggested=Math.max(1,...groupBookings.map(x=>Number.isInteger(x.num_guests)&&x.num_guests>0?x.num_guests:0));
   const label=node('label','Total de participantes (confirma el número real)');
   const count=node('input',undefined,'field');count.type='number';count.min=String(Math.max(1,existing.length));count.max='50';count.step='1';count.value=String(Math.min(50,Math.max(1,existing.length,suggested)));count.setAttribute('aria-label','Total de participantes de '+g);label.append(count);row.append(label);
   const actions=node('div',undefined,'actions');
   actions.append(button(existing.length?'Completar enlaces':'Generar enlaces',()=>{
    const n=Number(count.value);
    if(!Number.isInteger(n)||n<Math.max(1,existing.length)||n>50){status('Indica un total válido entre '+Math.max(1,existing.length)+' y 50.',true);return;}
-   return run(()=>rpc('bc_review_issue',{p_booking_id:b.id,p_count:n}));
+   if(pending&&!confirm('Confirma que todas las actividades de este grupo ya terminaron. Esto únicamente habilita reseñas; no modifica reservaciones, cobros ni garantías.'))return;
+   return run(()=>rpc('bc_review_issue',{p_booking_id:b.id,p_count:n,p_confirm_completed:pending}));
   },true));
   if(available.length){
     const list=lang=>available.map(r=>'Participante '+r.guest_slot+': '+reviewLink(r.token,lang)).join('\n');
@@ -83,7 +88,7 @@ function render(){
   row.append(actions);
   bk.append(row);
  }
- if(!seen.size)bk.append(node('p','No hay reservas completadas en la lista.'));
+ if(!seen.size)bk.append(node('p','No hay tours pasados o de hoy en la lista.'));
  const container=$('reviews');container.replaceChildren();
  for (const r of reviews){
   const row=node('div',undefined,'row'), title=node('h3',r.group_key+' · '+r.booking_date+' · Participante '+r.guest_slot);
