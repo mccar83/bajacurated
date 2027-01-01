@@ -10,7 +10,7 @@
 <div id="dashboard" hidden>
 <div class="kpis" id="kpis"></div>
 <section><h2>Indicadores de calidad</h2><p>Promedios de respuestas reales; las preguntas omitidas no cuentan. NPS de −100 a 100.</p><div class="kpis" id="metrics"></div></section>
-<section><h2>Reservas completadas · generar enlace</h2><p>Una invitación por grupo de reserva. Copia el enlace para enviarlo personalmente por correo o WhatsApp. No se enviará ningún mensaje automático.</p><div id="bookings"></div></section>
+<section><h2>Reservas completadas · enlaces por participante</h2><p>Genera un enlace individual de un solo uso por participante (hasta 50). Confirma cuántas personas viajaron. Puedes copiar todos los enlaces válidos para que la persona que reservó los distribuya, uno diferente por persona. No se enviará ningún mensaje automático.</p><div id="bookings"></div></section>
 <section><h2>Invitaciones, comentarios y aprobación</h2><p>Las opiniones son privadas de inicio. Publicar un comentario solo es posible si el cliente otorgó consentimiento. Las reseñas públicas de Google siempre son independientes del resultado interno.</p><div id="reviews"></div></section>
 </div></main>
 <script>
@@ -33,7 +33,7 @@ async function reload(){
  try {
   if(!await authorize()){$('dashboard').hidden=true;status('Se requiere iniciar sesión como administrador desde el panel.',true);return;}
   $('dashboard').hidden=false;$('refresh').hidden=false;
-  const result=await sb.from('bc_bookings').select('id,booking_date,booking_ref,group_ref,client_name,status').eq('status','completed').order('booking_date',{ascending:false}).limit(200);
+  const result=await sb.from('bc_bookings').select('id,booking_date,booking_ref,group_ref,client_name,status,num_guests').eq('status','completed').order('booking_date',{ascending:false}).limit(200);
   if(result.error)throw Error(result.error.message);
   bookings=result.data||[];
   reviews=await rpc('bc_review_admin_list')||[];
@@ -63,15 +63,30 @@ function render(){
   const g=group(b);if(seen.has(g))continue;seen.add(g);
   const row=node('div',undefined,'row'), title=node('h3',(b.client_name||'Cliente')+' · '+g);
   row.append(title,node('small',b.booking_date||''));
-  const existing=reviews.find(r=>r.group_key===g);
-  if(existing){badge(title,'Enlace generado','good');}
-  else{const actions=node('div',undefined,'actions');actions.append(button('Generar enlace',()=>run(()=>rpc('bc_review_issue',{p_booking_id:b.id})),true));row.append(actions);}
+  const existing=reviews.filter(r=>r.group_key===g).sort((a,b)=>a.guest_slot-b.guest_slot);
+  const answered=existing.filter(r=>r.submitted_at).length;
+  const available=existing.filter(r=>!r.submitted_at&&new Date(r.expires_at).getTime()>Date.now());
+  badge(title,answered+'/'+existing.length+' respuestas',answered?'good':'');
+  const suggested=bookings.filter(x=>group(x)===g).reduce((n,x)=>n+(Number.isInteger(x.num_guests)&&x.num_guests>0?x.num_guests:0),0);
+  const label=node('label','Total de participantes (confirma el número real)');
+  const count=node('input',undefined,'field');count.type='number';count.min=String(Math.max(1,existing.length));count.max='50';count.step='1';count.value=String(Math.min(50,Math.max(1,existing.length,suggested)));count.setAttribute('aria-label','Total de participantes de '+g);label.append(count);row.append(label);
+  const actions=node('div',undefined,'actions');
+  actions.append(button(existing.length?'Completar enlaces':'Generar enlaces',()=>{
+   const n=Number(count.value);
+   if(!Number.isInteger(n)||n<Math.max(1,existing.length)||n>50){status('Indica un total válido entre '+Math.max(1,existing.length)+' y 50.',true);return;}
+   return run(()=>rpc('bc_review_issue',{p_booking_id:b.id,p_count:n}));
+  },true));
+  if(available.length){
+    const list=lang=>available.map(r=>'Participante '+r.guest_slot+': '+reviewLink(r.token,lang)).join('\n');
+    actions.append(button('Copiar enlaces EN',()=>copy(list('en'))),button('Copiar enlaces ES',()=>copy(list('es'))));
+  }
+  row.append(actions);
   bk.append(row);
  }
  if(!seen.size)bk.append(node('p','No hay reservas completadas en la lista.'));
  const container=$('reviews');container.replaceChildren();
  for (const r of reviews){
-  const row=node('div',undefined,'row'), title=node('h3',r.group_key+' · '+r.booking_date);
+  const row=node('div',undefined,'row'), title=node('h3',r.group_key+' · '+r.booking_date+' · Participante '+r.guest_slot);
   if(r.submitted_at){badge(title,'★ '+r.rating+'/5');if(needsAttention(r)&&!r.resolved_at)badge(title,'Requiere atención','attention');}
   else if(new Date(r.expires_at).getTime()<=Date.now())badge(title,'Enlace vencido','attention');else badge(title,r.invited_at?'Enviada manualmente':'Sin marcar enviada');
   if(r.published_at)badge(title,'Publicada','good');else if(r.submitted_at)badge(title,'Privada');
