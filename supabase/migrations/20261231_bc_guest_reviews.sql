@@ -1,12 +1,14 @@
 -- Baja Curated: token-based post-tour feedback and consent-based moderation.
--- One invitation per completed reservation group, no public customer data by default.
+-- Independent single-use invitations per guest in a completed reservation group; no public customer data by default.
 begin;
 create schema if not exists bc_review_private;
 revoke all on schema bc_review_private from public, anon, authenticated;
 grant usage on schema bc_review_private to anon, authenticated;
 create table if not exists bc_review_private.reviews (
   id uuid primary key default gen_random_uuid(),
-  group_key text not null unique,
+  group_key text not null,
+  guest_slot smallint not null check (guest_slot between 1 and 50),
+  unique(group_key,guest_slot),
   booking_id uuid not null,
   booking_date date not null,
   token text not null unique default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
@@ -41,11 +43,12 @@ begin
   end if;
 end
 $$;
-create or replace function bc_review_private.issue(p_booking_id uuid) returns jsonb
+create or replace function bc_review_private.issue(p_booking_id uuid,p_count integer default 1) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare b public.bc_bookings%rowtype; g text; r bc_review_private.reviews%rowtype;
+declare b public.bc_bookings%rowtype; g text;
 begin
   perform bc_review_private.assert_admin();
+  if p_count is null or p_count not between 1 and 50 then raise exception 'Participant count must be 1–50' using errcode='22023'; end if;
   select * into b from public.bc_bookings where id = p_booking_id;
   if not found or b.status is distinct from 'completed' or b.booking_date > (now() at time zone 'America/Mazatlan')::date then
     raise exception 'Reservation must be completed' using errcode='22023';
@@ -54,10 +57,12 @@ begin
   if exists(select 1 from public.bc_bookings q where coalesce(nullif(q.group_ref::text,''),nullif(q.booking_ref::text,''),q.id::text)=g and (q.status is null or q.status not in ('completed','cancelled'))) then
     raise exception 'Complete all reservation vehicles before inviting' using errcode='22023';
   end if;
-  insert into bc_review_private.reviews(group_key,booking_id,booking_date)
-    values(g,b.id,b.booking_date) on conflict(group_key) do nothing;
-  select * into r from bc_review_private.reviews where group_key=g;
-  return to_jsonb(r);
+  -- A retry or an increase in participant count only creates missing slots.
+  -- Existing tokens and answers are never overwritten or removed.
+  insert into bc_review_private.reviews(group_key,guest_slot,booking_id,booking_date)
+    select g,s,b.id,b.booking_date from generate_series(1,p_count) s
+    on conflict(group_key,guest_slot) do nothing;
+  return coalesce((select jsonb_agg(to_jsonb(r) order by r.guest_slot) from bc_review_private.reviews r where r.group_key=g),'[]'::jsonb);
 end
 $$;
 create or replace function bc_review_private.admin_list() returns jsonb
@@ -126,17 +131,17 @@ language sql stable security definer set search_path = '' as $$
         and length(trim(coalesce(comment,'')))>0 order by published_at desc limit 50) r;
 $$;
 -- Only invoker wrappers are exposed to PostgREST. No direct table access for app roles.
-create or replace function public.bc_review_issue(p_booking_id uuid) returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.issue(p_booking_id)$$;
+create or replace function public.bc_review_issue(p_booking_id uuid,p_count integer default 1) returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.issue(p_booking_id,p_count)$$;
 create or replace function public.bc_review_admin_list() returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.admin_list()$$;
 create or replace function public.bc_review_moderate(p_id uuid,p_action text) returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.moderate(p_id,p_action)$$;
 create or replace function public.bc_review_status(p_token text) returns text language sql security invoker set search_path='' as $$select bc_review_private.status(p_token)$$;
 create or replace function public.bc_review_submit(p_token text,p_rating integer,p_comment text,p_name text,p_consent boolean,p_guide integer,p_vehicle integer,p_route integer,p_value integer,p_recommendation integer,p_private_comment text) returns text language sql security invoker set search_path='' as $$select bc_review_private.submit(p_token,p_rating,p_comment,p_name,p_consent,p_guide,p_vehicle,p_route,p_value,p_recommendation,p_private_comment)$$;
 create or replace function public.bc_review_public_list() returns jsonb language sql security invoker set search_path='' as $$select bc_review_private.public_list()$$;
 revoke execute on all functions in schema bc_review_private from public,anon,authenticated;
-revoke execute on function public.bc_review_issue(uuid),public.bc_review_admin_list(),public.bc_review_moderate(uuid,text),
+revoke execute on function public.bc_review_issue(uuid,integer),public.bc_review_admin_list(),public.bc_review_moderate(uuid,text),
   public.bc_review_status(text),public.bc_review_submit(text,integer,text,text,boolean,integer,integer,integer,integer,integer,text),public.bc_review_public_list() from public,anon,authenticated;
-grant execute on function bc_review_private.issue(uuid),bc_review_private.admin_list(),bc_review_private.moderate(uuid,text),
-  public.bc_review_issue(uuid),public.bc_review_admin_list(),public.bc_review_moderate(uuid,text) to authenticated;
+grant execute on function bc_review_private.issue(uuid,integer),bc_review_private.admin_list(),bc_review_private.moderate(uuid,text),
+  public.bc_review_issue(uuid,integer),public.bc_review_admin_list(),public.bc_review_moderate(uuid,text) to authenticated;
 grant execute on function bc_review_private.status(text),bc_review_private.submit(text,integer,text,text,boolean,integer,integer,integer,integer,integer,text),bc_review_private.public_list(),
   public.bc_review_status(text),public.bc_review_submit(text,integer,text,text,boolean,integer,integer,integer,integer,integer,text),public.bc_review_public_list() to anon,authenticated;
 commit;
